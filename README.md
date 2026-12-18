@@ -1,5 +1,7 @@
 # Oracle Fusion SQL
 
+**Author:** Yasser Itani · **Published:** 18 December 2026 · **License:** [MIT](LICENSE)
+
 Ask an AI agent for Oracle Fusion Cloud data in plain English. The agent finds the right tables, writes Fusion SQL, runs it read-only through BI Publisher, and shows you the rows.
 
 This repo contains:
@@ -88,4 +90,6 @@ npm run build:mcpb    # dist/oracle-fusion-sql-<version>.mcpb (uses npx @anthrop
 npm run build:catalog
 ```
 
-Add a LICENSE file before publishing.
+## License
+
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Yasser Itani.

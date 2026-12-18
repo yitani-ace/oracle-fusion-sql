@@ -2,6 +2,8 @@
   "name": "oracle-fusion-sql",
   "version": "1.2.0",
   "description": "Agent skill, CLI and MCP server for read-only SQL against Oracle Fusion Cloud through BI Publisher",
+  "author": "Yasser Itani",
+  "license": "MIT",
   "type": "module",
   "private": true,
   "bin": {
