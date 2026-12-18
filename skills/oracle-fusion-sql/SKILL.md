@@ -1,9 +1,11 @@
 ---
 name: oracle-fusion-sql
 description: Write, run and troubleshoot read-only SQL against Oracle Fusion Cloud (ERP, SCM, Procurement, Financials) through BI Publisher. Use when someone asks for Fusion data ("show me open POs over 10k", "which receipts aren't invoiced"), wants a Fusion SQL query written or fixed, needs table or column details for Fusion tables, or hits an ORA- error from a BIP data model.
+license: MIT
 compatibility: Writing SQL needs nothing else. Running it needs Node.js 18+ and network access to the Fusion pod, plus the FusionSQL dynamic SQL report set up in Fusion (fusion-setup/ in the repository).
 metadata:
   version: "1.2.0"
+  author: "Yasser Itani"
 ---
 
 # Oracle Fusion SQL
