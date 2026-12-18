@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fusion query tool</title>
+<meta name="claude:search" content="A SQL query console for Oracle Fusion Cloud. Describe the data you want in plain English, Claude writes the Fusion SQL using a bundled table reference, and the query runs through BI Publisher with results shown in a sortable, filterable grid. Includes a schema browser, query history and CSV export, in an aluminium and black instrument style with an orange accent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE: a working instrument for an ERP consultant: terse, exact, nothing decorative.
+   IDEA: a lab instrument's readout: request dial in, SQL as the calibrated setting, results as the trace.
+   PICTURE: the live results grid is the picture, under the SQL, with the row count read out large.
+   COLOUR and TYPE: aluminium, black ink, one orange pointer for the action; Geist + Geist Mono.
+   LAYOUT: work column (ask, SQL, results) beside a schema/history rail; stacks under 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f7f7f8,#1c1d20);--ink:light-dark(#111214,#ececee);--mute:light-dark(#5d6168,#9a9ea6);--rule:light-dark(#cfd1d5,#2e3034);--acc:#ff4f00;--accink:#fff;--ok:light-dark(#0f7b3f,#4fd18b);--bad:light-dark(#b42318,#ff8a7a);--code:light-dark(#fff,#111214)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--rule);background:var(--panel);border-radius:8px;min-height:40px;padding:0 14px;font-weight:500}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.45;cursor:default;border-color:var(--rule)}
+button.go{background:var(--acc);border-color:var(--acc);color:var(--accink)}button.go:hover{filter:brightness(1.07)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.mono{font-family:"Geist Mono",ui-monospace,monospace}
+.lbl{font-size:13px;color:var(--mute);font-weight:500}
+.scroll{overflow:auto}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:16px max(3vw,16px);border-bottom:1px solid var(--rule)}
+.bar h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
+.bar .sub{font-size:13px;color:var(--mute)}
+.stat{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pill{display:inline-flex;gap:8px;align-items:center;font-size:13px;padding:6px 12px;border-radius:99px;border:1px solid var(--rule);background:var(--panel)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}.dot.busy{background:var(--acc)}
+.bar select{height:40px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);padding:0 8px;font-size:14px}
+</style>
+<header class="bar">
+  <div><h1>Fusion query tool</h1><div class="sub">Ask in English, Claude writes the Fusion SQL, BI Publisher runs it.</div></div>
+  <div class="stat">
+    <span class="pill" id="bridgePill"><span class="dot" id="bridgeDot"></span><span id="bridgeTxt">Checking the Fusion bridge…</span></span>
+    <button id="connBtn" hidden aria-expanded="false" aria-controls="conn">Connection</button>
+    <button id="testBtn" hidden>Test connection</button>
+    <label class="lbl" for="cap">Row cap</label>
+    <select id="cap"><option>100</option><option selected>500</option><option>2000</option><option>5000</option></select>
+  </div>
+</header>
+
+<style>
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;padding:20px max(3vw,16px) 40px;max-width:1600px;margin:0 auto}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:12px;padding:16px}
+.work{display:grid;gap:16px;align-content:start}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ask textarea{width:100%;min-height:72px;resize:vertical;border:1px solid var(--rule);border-radius:8px;padding:10px 12px;background:var(--code);font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{min-height:32px;font-size:13px;font-weight:400;border-radius:99px;padding:0 12px;color:var(--mute)}
+.out{margin-top:12px;border-top:1px solid var(--rule);padding-top:12px;font-size:14px}
+.out h3{margin:0 0 6px;font-size:16px}
+.out ul{margin:6px 0 0;padding-left:20px}.out li{margin:2px 0}
+.steps{list-style:none;padding:0!important;margin:0 0 8px!important;color:var(--mute);font-size:13px}
+.steps li::before{content:"→ ";color:var(--acc)}
+.stream{white-space:pre-wrap;color:var(--mute);font-size:13px;max-height:180px;overflow:auto}
+.setup{border-color:var(--acc)}
+.setup ol{margin:8px 0 12px;padding-left:20px;font-size:15px}
+.setup code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:13px}
+</style>
+<main class="wrap">
+<div class="work">
+<style>
+.conn{border-color:var(--ink)}
+.conn h2{margin:0;font-size:18px}
+.profs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.profs button{min-height:36px;font-size:14px;border-radius:99px}
+.profs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.profs .act{font-size:11px;font-weight:600;color:var(--acc);margin-left:6px}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:600px){.form{grid-template-columns:minmax(0,1fr)}}
+.form label{display:grid;gap:4px}
+.form .wide{grid-column:1/-1}
+.form input{height:44px;border:1px solid var(--rule);border-radius:8px;padding:0 10px;background:var(--code);font-size:16px}
+.form details{grid-column:1/-1;font-size:14px}.form details .form{margin-top:10px}
+.cmsg{font-size:14px;margin-top:10px}.cmsg.bad{color:var(--bad)}.cmsg.ok{color:var(--ok)}
+</style>
+  <section class="card conn" id="conn" hidden>
+    <div class="row" style="justify-content:space-between"><h2>Fusion connection</h2><button id="connClose">Close</button></div>
+    <div class="profs" id="profs"></div>
+    <form class="form" id="cform" autocomplete="off">
+      <label><span class="lbl">Profile name</span><input id="cName" required maxlength="40" placeholder="DEV"></label>
+      <label><span class="lbl">Username</span><input id="cUser" required autocapitalize="off" spellcheck="false" placeholder="john.smith"></label>
+      <label class="wide"><span class="lbl">Fusion URL</span><input id="cUrl" required type="url" inputmode="url" spellcheck="false" placeholder="https://abcd-dev1.fa.us2.oraclecloud.com"></label>
+      <label class="wide"><span class="lbl" id="cPwL">Password</span><input id="cPw" type="password" autocomplete="new-password"></label>
+      <details><summary class="lbl">Report settings</summary>
+        <div class="form">
+          <label><span class="lbl">Report path</span><input id="cRep" spellcheck="false" placeholder="/Custom/Claude/FusionSQL.xdo"></label>
+          <label><span class="lbl">Query parameter</span><input id="cPar" spellcheck="false" placeholder="query"></label>
+        </div>
+      </details>
+      <div class="row wide">
+        <button class="go" type="submit" id="cSave">Save and test</button>
+        <button type="button" id="cUse" hidden>Use this connection</button>
+        <button type="button" id="cDel" hidden>Delete</button>
+      </div>
+    </form>
+    <div class="cmsg" id="cMsg" role="status"></div>
+    <div class="note">The password goes from this page to the bridge on this computer, which keeps it in the macOS Keychain, the Linux keyring, or a file only your user can read. The page never stores it. Settings live in <span class="mono" id="cFile">~/.fusion-sql-bridge</span>.</div>
+  </section>
+
+  <section class="card ask" id="askCard">
+    <label class="lbl" for="q">Ask for data, or ask for a change to the SQL below</label>
+    <textarea id="q" placeholder="Open purchase orders approved in the last 30 days over 10,000, with supplier, buyer and BU"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="go" id="genBtn">Write SQL</button>
+      <button id="stopGen" hidden>Stop</button>
+      <span class="lbl" id="genHint"></span>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="out" id="out" hidden>
+      <ul class="steps" id="steps"></ul>
+      <div class="stream" id="stream"></div>
+      <div id="answer"></div>
+    </div>
+  </section>
+
+  <section class="card setup" id="setup" hidden>
+    <strong>Connect the Fusion bridge to run queries</strong>
+    <p style="margin:6px 0 0;font-size:15px">This page can't reach Fusion by itself. A small bridge on your computer signs in to Fusion and runs each query through a BI Publisher report. Writing SQL works without it.</p>
+    <ol>
+      <li>In Fusion, create the dynamic-SQL data model and report (steps in <code>SETUP.md</code>).</li>
+      <li>Install the <code>Oracle Fusion SQL Query Tool</code> desktop extension in the Claude app (your admin may need to allow it first).</li>
+      <li>Restart the Claude app, open this page there, and fill in Connection with your Fusion URL, user and password.</li>
+    </ol>
+    <div class="lbl" id="setupWhy"></div>
+  </section>
+
+<style>
+.sqlhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px}
+#sql{width:100%;min-height:220px;resize:vertical;border:1px solid var(--rule);border-radius:8px;padding:12px;background:var(--code);font:14px/1.55 "Geist Mono",ui-monospace,monospace;tab-size:2;white-space:pre;overflow:auto}
+.err{margin-top:10px;border:1px solid var(--bad);border-radius:8px;padding:10px 12px;font-size:14px}
+.err b{color:var(--bad)}
+.err details{margin-top:6px;color:var(--mute);font-size:12px}
+.err pre{white-space:pre-wrap;margin:6px 0 0}
+</style>
+  <section class="card">
+    <div class="sqlhead">
+      <label class="lbl" for="sql">SQL <span id="sqlTitle"></span></label>
+      <div class="row">
+        <button class="go" id="runBtn" title="Ctrl/⌘ + Enter">Run</button>
+        <button id="cancelRun" hidden>Cancel</button>
+        <button id="copySql">Copy</button>
+        <button id="saveSql">Save</button>
+        <button id="clearSql">Clear</button>
+      </div>
+    </div>
+    <textarea id="sql" spellcheck="false" placeholder="SELECT ... FROM po_headers_all ..."></textarea>
+    <div class="err" id="err" hidden>
+      <b>Query failed.</b> <span id="errMsg"></span>
+      <div class="row" style="margin-top:8px"><button id="fixBtn">Fix with Claude</button></div>
+      <details id="errDet"><summary>Full message</summary><pre id="errFull"></pre></details>
+    </div>
+  </section>
+
+<style>
+.reshead{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:10px}
+.big{font-size:clamp(32px,4vw,44px);font-weight:600;line-height:1.05;letter-spacing:-.02em}
+.big small{font-size:15px;font-weight:400;color:var(--mute);letter-spacing:0;margin-left:6px}
+.warn{color:var(--acc);font-size:13px;font-weight:500}
+.resbar input{height:40px;border:1px solid var(--rule);border-radius:8px;padding:0 10px;background:var(--code);font-size:16px;width:200px}
+.grid{max-height:62vh;border:1px solid var(--rule);border-radius:8px;background:var(--code)}
+.grid table{border-collapse:collapse;font-size:13px;width:max-content;min-width:100%}
+.grid th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--rule);white-space:nowrap;cursor:pointer;user-select:none}
+.grid th.n,.grid td.n{text-align:right}
+.grid td{padding:6px 10px;border-bottom:1px solid var(--rule);white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis;font-family:"Geist Mono",ui-monospace,monospace}
+.grid td.nul{color:var(--mute)}
+.grid tr:hover td{background:color-mix(in srgb,var(--acc) 7%,transparent)}
+.grid .rn{color:var(--mute);text-align:right}
+.empty{padding:40px 16px;text-align:center;color:var(--mute);font-size:15px}
+.more{display:block;margin:10px auto}
+</style>
+  <section class="card">
+    <div class="reshead">
+      <div><div class="lbl">Results</div><div class="big" id="count">—</div><div class="warn" id="trunc"></div></div>
+      <div class="row resbar">
+        <input id="filter" placeholder="Filter rows" aria-label="Filter rows">
+        <button id="copyTsv" disabled>Copy for Excel</button>
+        <button id="dlCsv" disabled hidden>Download CSV</button>
+      </div>
+    </div>
+    <div class="grid scroll" id="grid"><div class="empty" id="emptyMsg">Run a query to see rows here.</div></div>
+  </section>
+</div>
+
+<style>
+.rail{display:grid;gap:12px;align-content:start}
+@media(min-width:901px){.rail{position:sticky;top:12px;max-height:calc(100vh - 24px)}}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;min-height:36px;font-size:14px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rail input{width:100%;height:40px;border:1px solid var(--rule);border-radius:8px;padding:0 10px;background:var(--code);font-size:16px;margin:10px 0}
+.list{overflow:auto;max-height:min(70vh,780px);display:grid;gap:2px}
+.tbl{border-radius:6px}
+.tbl>button{width:100%;text-align:left;border:0;background:none;min-height:44px;padding:6px 8px;display:grid;gap:0}
+.tbl>button:hover{background:var(--bg)}
+.tbl .tn{font:500 13px "Geist Mono",monospace}.tbl .tm{font-size:12px;color:var(--mute)}
+.cols{padding:4px 8px 10px;font-size:12px}
+.cols p{margin:0 0 6px;color:var(--mute)}
+.col{display:flex;gap:8px;justify-content:space-between;padding:3px 4px;border-radius:4px;cursor:pointer}
+.col:hover{background:var(--bg)}.col span:first-child{font-family:"Geist Mono",monospace}.col span:last-child{color:var(--mute);white-space:nowrap}
+.hist{border-bottom:1px solid var(--rule);padding:8px 4px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center}
+.hist .ht{font-size:14px;font-weight:500;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist .hm{font-size:12px;color:var(--mute);grid-column:1}
+.hist .hb{grid-row:1/3;grid-column:2;display:flex;gap:4px}
+.hist .hb button{min-height:36px;padding:0 10px;font-size:13px}
+.note{font-size:12px;color:var(--mute);margin-top:8px}
+</style>
+<aside class="rail card">
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" id="tSchema">Tables</button>
+    <button role="tab" aria-selected="false" id="tHist">History</button>
+  </div>
+  <div id="pSchema">
+    <input id="tsearch" placeholder="Search tables or columns" aria-label="Search tables or columns">
+    <div class="list" id="tlist"><div class="note">Loading the table reference…</div></div>
+    <div class="note">From the bundled Oracle Fusion table reference. Click a column to insert it.</div>
+  </div>
+  <div id="pHist" hidden>
+    <div class="list" id="hlist" style="margin-top:10px"></div>
+    <div class="note">Kept in this browser only.</div>
+  </div>
+</aside>
+</main>
+
+<script>
+{
+const SERVERS = ["host:Oracle_Fusion_SQL_Query_Tool", "host:oracle-fusion"];
+let SERVER = SERVERS[0];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("fqt." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("fqt." + k, JSON.stringify(v)); } catch {} },
+};
+const S = { catalog: null, byName: new Map(), mcp: null, sample: null, downloads: null, bridge: "unknown", result: null, sortCol: -1, sortDir: 1, shown: 500, runCtl: null, genCtl: null, lastErr: null, title: "" };
+
+const EXAMPLES = [
+  "Open POs approved in the last 30 days with supplier, buyer and total amount",
+  "On-hand quantity by item and subinventory for one inventory org",
+  "AR invoices created this month with customer name and tax amount",
+  "Requisitions not yet on a PO, oldest first",
+];
+$("chips").innerHTML = EXAMPLES.map((e, i) => `<button data-i="${i}">${esc(e)}</button>`).join("");
+$("chips").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { $("q").value = EXAMPLES[b.dataset.i]; $("q").focus(); } });
+
+$("sql").value = store.get("sql", "");
+$("q").value = store.get("q", "");
+$("cap").value = String(store.get("cap", 500));
+$("sql").addEventListener("input", () => store.set("sql", $("sql").value));
+$("q").addEventListener("input", () => store.set("q", $("q").value));
+$("cap").addEventListener("change", () => store.set("cap", +$("cap").value));
+
+/* ---------- table reference ---------- */
+fetch("catalog.json").then((r) => r.json()).then((c) => {
+  S.catalog = c;
+  c.tables.sort((a, b) => a.n.localeCompare(b.n));
+  for (const t of c.tables) S.byName.set(t.n, t);
+  renderTables("");
+}).catch(() => { $("tlist").innerHTML = '<div class="note">The table reference did not load. Reload the page to try again.</div>'; });
+
+function searchTables(q, limit = 60) {
+  const words = q.toUpperCase().split(/\s+/).filter(Boolean);
+  if (!S.catalog) return [];
+  if (!words.length) return S.catalog.tables.slice(0, limit).map((t) => ({ t, s: 0 }));
+  return S.catalog.tables.map((t) => {
+    let s = 0;
+    for (const w of words) {
+      if (t.n === w) s += 50; else if (t.n.includes(w)) s += 12;
+      if (t.m.toUpperCase().includes(w)) s += 6;
+      if (t.d.toUpperCase().includes(w)) s += 3;
+      if (t.c.some((c) => c[0].includes(w))) s += 4;
+    }
+    return { t, s };
+  }).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, limit);
+}
+function renderTables(q) {
+  const hits = searchTables(q);
+  $("tlist").innerHTML = hits.length ? hits.map(({ t }) => `<div class="tbl" data-t="${esc(t.n)}"><button><span class="tn">${esc(t.n)}</span><span class="tm">${esc(t.m)} · ${t.c.length} columns</span></button></div>`).join("") : '<div class="note">No table in the reference matches. Claude can still check the live database for it.</div>';
+}
+$("tsearch").addEventListener("input", (e) => renderTables(e.target.value));
+$("tlist").addEventListener("click", (e) => {
+  const col = e.target.closest(".col");
+  if (col) return insertAtCursor(col.dataset.c);
+  const box = e.target.closest(".tbl");
+  if (!box) return;
+  const open = box.querySelector(".cols");
+  if (open) return open.remove();
+  const t = S.byName.get(box.dataset.t);
+  const div = document.createElement("div");
+  div.className = "cols";
+  div.innerHTML = `<p>${esc(t.d.slice(0, 220))}${t.d.length > 220 ? "…" : ""}</p><div class="col" data-c="${esc(t.n)}"><span>Insert table name</span><span>↵</span></div>` +
+    t.c.map((c) => `<div class="col" data-c="${esc(c[0])}" title="${esc(c[2])}"><span>${esc(c[0])}</span><span>${esc(c[1])}</span></div>`).join("");
+  box.appendChild(div);
+});
+function insertAtCursor(text) {
+  const ta = $("sql"); const a = ta.selectionStart, b = ta.selectionEnd;
+  ta.value = ta.value.slice(0, a) + text + ta.value.slice(b);
+  ta.selectionStart = ta.selectionEnd = a + text.length; ta.focus();
+  store.set("sql", ta.value);
+}
+
+/* ---------- tabs + history ---------- */
+function tab(which) {
+  $("tSchema").setAttribute("aria-selected", which === "s"); $("tHist").setAttribute("aria-selected", which === "h");
+  $("pSchema").hidden = which !== "s"; $("pHist").hidden = which !== "h";
+  if (which === "h") renderHistory();
+}
+$("tSchema").onclick = () => tab("s"); $("tHist").onclick = () => tab("h");
+function addHistory(entry) {
+  const h = store.get("hist", []).filter((x) => x.sql !== entry.sql || x.saved);
+  h.unshift(entry); store.set("hist", h.filter((x, i) => x.saved || i < 60));
+}
+function renderHistory() {
+  const h = store.get("hist", []).sort((a, b) => (b.saved ? 1 : 0) - (a.saved ? 1 : 0));
+  $("hlist").innerHTML = h.length ? h.map((x) => `<div class="hist" data-id="${esc(x.id)}"><div class="ht" title="${esc(x.sql.slice(0, 400))}">${x.saved ? "★ " : ""}${esc(x.title || x.sql.replace(/\s+/g, " ").slice(0, 60))}</div><div class="hm">${esc(new Date(x.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}${x.rows != null ? " · " + esc(x.rows) + " rows" : ""}</div><div class="hb"><button data-a="star" aria-label="${x.saved ? "Unsave" : "Save"}">${x.saved ? "Unsave" : "Save"}</button><button data-a="del" aria-label="Delete">✕</button></div></div>`).join("") : '<div class="note">Queries you run or save show up here.</div>';
+}
+$("hlist").addEventListener("click", (e) => {
+  const row = e.target.closest(".hist"); if (!row) return;
+  const h = store.get("hist", []); const i = h.findIndex((x) => x.id === row.dataset.id); if (i < 0) return;
+  const a = e.target.closest("button")?.dataset.a;
+  if (a === "del") h.splice(i, 1); else if (a === "star") h[i].saved = !h[i].saved;
+  else { $("sql").value = h[i].sql; store.set("sql", h[i].sql); setTitle(h[i].title || ""); return; }
+  store.set("hist", h); renderHistory();
+});
+function setTitle(t) { S.title = t; $("sqlTitle").textContent = t ? "· " + t : ""; }
+$("saveSql").onclick = () => {
+  const sql = $("sql").value.trim(); if (!sql) return;
+  addHistory({ id: Date.now().toString(36), sql, title: S.title, at: Date.now(), saved: true });
+  tab("h");
+};
+$("clearSql").onclick = () => { $("sql").value = ""; store.set("sql", ""); setTitle(""); $("err").hidden = true; $("sql").focus(); };
+$("copySql").onclick = () => copy($("sql").value, $("copySql"));
+async function copy(text, btn) {
+  const old = btn.textContent;
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; } catch { btn.textContent = "Copy blocked"; }
+  setTimeout(() => (btn.textContent = old), 1400);
+}
+
+/* ---------- bridge ---------- */
+function setBridge(state, text, why) {
+  S.bridge = state;
+  $("bridgeDot").className = "dot " + ({ ok: "ok", bad: "bad", busy: "busy" }[state] || "");
+  $("bridgeTxt").textContent = text;
+  $("setup").hidden = state === "ok" || state === "ready" || state === "busy";
+  $("setupWhy").textContent = why || "";
+  $("testBtn").hidden = !S.mcp;
+}
+function errText(e) {
+  const sc = e?.result?.structuredContent;
+  if (sc?.error) return { msg: sc.error, full: sc.detail || sc.error };
+  const t = e?.result?.content?.find?.((c) => c.type === "text")?.text;
+  if (t) { try { const j = JSON.parse(t); return { msg: j.error || t, full: j.detail || t }; } catch { return { msg: t, full: t }; } }
+  return { msg: e?.message || String(e), full: e?.message || "" };
+}
+function bridgeFailure(e) {
+  const c = e?.code;
+  if (c === "server_not_connected") setBridge("bad", "Bridge not running", "The Claude app didn't find the Oracle Fusion SQL Query Tool extension, or this page is open outside the Claude desktop app.");
+  else if (c === "not_in_manifest") setBridge("bad", "Bridge not allowed", "Access to the Oracle Fusion SQL Query Tool extension was declined for this page. Reload to be asked again.");
+  else if (c === "held_export") setBridge("bad", "Bridge unavailable", e.message || "Local tools can't run on this copy of the page.");
+  else if (c === "server_unavailable") setBridge("bad", "Bridge didn't answer", "The bridge or Fusion took too long. Try again.");
+  else return false;
+  return true;
+}
+async function callBridge(tool, input, signal) {
+  if (!S.mcp) throw Object.assign(new Error("The Fusion bridge only works when this page is open in the Claude desktop app."), { code: "no_mcp" });
+  const r = await S.mcp.callTool(SERVER, tool, input, { cache: false, signal });
+  const p = r.structuredContent ?? r.payload;
+  return typeof p === "string" ? JSON.parse(p) : p;
+}
+$("testBtn").onclick = async () => {
+  setBridge("busy", "Testing…");
+  try {
+    const r = await callBridge("test_connection", {});
+    setBridge("ok", `${r.profile ? r.profile + " · " : ""}${r.host} · ${r.db?.DB_USER || r.user}`);
+  } catch (e) {
+    if (!bridgeFailure(e)) { const t = errText(e); setBridge("bad", "Connection failed", t.msg); }
+  }
+};
+
+/* ---------- connection profiles ---------- */
+const C = { cfg: null, editing: null };
+function openConn(show) {
+  $("conn").hidden = !show; $("connBtn").setAttribute("aria-expanded", show);
+  if (show) { renderProfiles(); $("conn").scrollIntoView({ block: "nearest" }); }
+}
+$("connBtn").onclick = () => openConn($("conn").hidden);
+$("connClose").onclick = () => openConn(false);
+function cMsg(text, kind) { $("cMsg").textContent = text || ""; $("cMsg").className = "cmsg " + (kind || ""); }
+function renderProfiles() {
+  const c = C.cfg || { profiles: [] };
+  const btns = c.profiles.map((p) => `<button type="button" data-p="${esc(p.name)}" aria-pressed="${C.editing === p.name}">${esc(p.name)}${c.active === p.name ? '<span class="act">ACTIVE</span>' : ""}</button>`);
+  if (c.environment) btns.push(`<button type="button" data-p="Environment" aria-pressed="${C.editing === "Environment"}">From config file${c.source === "env" ? '<span class="act">ACTIVE</span>' : ""}</button>`);
+  btns.push(`<button type="button" data-p="" aria-pressed="${C.editing === null}">+ New connection</button>`);
+  $("profs").innerHTML = btns.join("");
+  if (c.config_file) $("cFile").textContent = c.config_file.replace(/[\\/][^\\/]+$/, "");
+  fillForm();
+}
+function fillForm() {
+  const c = C.cfg || { profiles: [] };
+  const envMode = C.editing === "Environment";
+  const p = envMode ? { name: "", url: c.environment?.url, username: c.environment?.username, report_path: c.environment?.report_path } : c.profiles.find((x) => x.name === C.editing);
+  $("cName").value = p ? (envMode ? "DEV" : p.name) : (c.profiles.length ? "" : "DEV");
+  $("cName").readOnly = !!p && !envMode;
+  $("cUrl").value = p?.url || ""; $("cUser").value = p?.username || "";
+  $("cRep").value = p?.report_path || ""; $("cPar").value = p?.query_param || "";
+  $("cPw").value = "";
+  const keep = !!p && !envMode;
+  $("cPwL").textContent = keep ? `Password (saved in ${({ keychain: "Keychain", "secret-tool": "keyring", file: "a private file" })[p.password_store] || "the bridge"}; leave blank to keep it)` : "Password";
+  $("cPw").required = !keep;
+  $("cSave").textContent = envMode ? "Save as a profile and test" : "Save and test";
+  $("cUse").hidden = !(c.active !== C.editing && (keep || (envMode && c.source !== "env")));
+  $("cDel").hidden = !keep;
+}
+$("profs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; C.editing = b.dataset.p || null; renderProfiles(); cMsg(""); });
+function connErr(e) {
+  if (e?.code === "cancelled") return "Not changed: the confirmation in the Claude app was declined.";
+  if (e?.code === "not_in_manifest" || e?.code === "blocked_by_policy") return "This page isn't allowed to change bridge settings. Reload and allow the Oracle Fusion SQL Query Tool tools.";
+  const m = errText(e).msg;
+  if (/Unknown tool/.test(m)) return "Your bridge file is an older version. Replace fusion-sql-bridge.mjs with version 1.1 and restart the Claude app.";
+  return m;
+}
+async function loadConfig() {
+  try {
+    C.cfg = await callBridge("get_config", {});
+    $("connBtn").hidden = false;
+    if (C.editing === null && C.cfg.active) C.editing = C.cfg.source === "env" ? "Environment" : C.cfg.active;
+    if (!C.cfg.active) { setBridge("ready", "Bridge found · add a connection"); openConn(true); }
+    else setBridge("ready", `${C.cfg.active === "Environment" ? "Config file" : C.cfg.active} · press Test connection`);
+    if (!$("conn").hidden) renderProfiles();
+  } catch (e) {
+    if (bridgeFailure(e)) return;
+    $("connBtn").hidden = false; C.cfg = null; cMsg(connErr(e), "bad");
+  }
+}
+$("cform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = { name: $("cName").value.trim(), url: $("cUrl").value.trim(), username: $("cUser").value.trim(), make_active: true };
+  if ($("cPw").value) input.password = $("cPw").value;
+  if ($("cRep").value.trim()) input.report_path = $("cRep").value.trim();
+  if ($("cPar").value.trim()) input.query_param = $("cPar").value.trim();
+  $("cSave").disabled = true; cMsg("Saving…");
+  try {
+    C.cfg = await callBridge("save_profile", input);
+    $("cPw").value = ""; C.editing = input.name; renderProfiles();
+    cMsg(`Saved ${input.name}. Testing the connection…`);
+    try {
+      const r = await callBridge("test_connection", {});
+      cMsg(`Connected to ${r.host} as ${r.db?.DB_USER || r.user}. Database time ${r.db?.DB_TIME || "—"}.`, "ok");
+      setBridge("ok", `${r.profile} · ${r.host} · ${r.db?.DB_USER || r.user}`);
+    } catch (t) {
+      if (!bridgeFailure(t)) { cMsg(`Saved, but the test failed: ${errText(t).msg}`, "bad"); setBridge("bad", `${input.name} · test failed`); }
+    }
+  } catch (x) { if (!bridgeFailure(x)) cMsg(connErr(x), "bad"); }
+  finally { $("cSave").disabled = false; }
+});
+$("cUse").onclick = async () => {
+  const name = C.editing || "Environment";
+  try { C.cfg = await callBridge("use_profile", { name }); renderProfiles(); cMsg(`Now using ${name === "Environment" ? "the config file settings" : name}.`, "ok"); setBridge("ready", `${name === "Environment" ? "Config file" : name} · press Test connection`); }
+  catch (e) { if (!bridgeFailure(e)) cMsg(connErr(e), "bad"); }
+};
+let delArmed = null;
+$("cDel").onclick = async () => {
+  const name = C.editing; if (!name) return;
+  if (delArmed !== name) { delArmed = name; $("cDel").textContent = `Delete ${name}? Click again`; setTimeout(() => { delArmed = null; $("cDel").textContent = "Delete"; }, 4000); return; }
+  delArmed = null; $("cDel").textContent = "Delete";
+  try { C.cfg = await callBridge("delete_profile", { name }); C.editing = C.cfg.active; renderProfiles(); cMsg(`Deleted ${name} and its saved password.`, "ok"); setBridge("ready", C.cfg.active ? `${C.cfg.active} · press Test connection` : "Bridge found · add a connection"); }
+  catch (e) { if (!bridgeFailure(e)) cMsg(connErr(e), "bad"); }
+};
+
+/* ---------- run ---------- */
+const NUM = /^-?\d+(\.\d+)?([eE][+-]?\d+)?$/;
+const ISO = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(:\d{2})?(\.\d+)?([+-]\d{2}:?\d{2}|Z)?$/;
+const fmt = (v) => { const m = ISO.exec(v); return m ? (m[2] === "00:00" && (!m[3] || m[3] === ":00") ? m[1] : m[1] + " " + m[2]) : v; };
+async function run() {
+  const sql = $("sql").value.trim();
+  if (!sql) return $("sql").focus();
+  $("err").hidden = true; S.lastErr = null;
+  $("runBtn").disabled = true; $("cancelRun").hidden = false;
+  $("count").innerHTML = '<small style="margin:0">Running…</small>'; $("trunc").textContent = "";
+  S.runCtl = new AbortController();
+  try {
+    const r = await callBridge("run_sql", { sql, max_rows: +$("cap").value }, S.runCtl.signal);
+    if (S.bridge !== "ok") setBridge("ok", C.cfg?.active ? `${C.cfg.active === "Environment" ? "Config file" : C.cfg.active} · connected` : "Connected");
+    S.result = { ...r, num: r.columns.map((_, i) => r.rows.some((x) => x[i] != null) && r.rows.every((x) => x[i] == null || NUM.test(x[i]))) };
+    S.sortCol = -1; S.shown = 500;
+    addHistory({ id: Date.now().toString(36), sql, title: S.title, at: Date.now(), rows: r.row_count });
+    renderGrid();
+  } catch (e) {
+    S.result = null; renderGrid();
+    if (e.code === "cancelled") { $("count").textContent = "—"; $("trunc").textContent = "Cancelled. Fusion may still finish the query on its side."; }
+    else if (e.code === "no_mcp" || bridgeFailure(e)) { $("count").textContent = "—"; $("trunc").textContent = "Not run: the bridge isn't connected."; }
+    else {
+      const t = errText(e); S.lastErr = t.msg;
+      $("errMsg").textContent = t.msg; $("errFull").textContent = t.full; $("errDet").hidden = !t.full || t.full === t.msg;
+      $("fixBtn").hidden = !S.sample; $("err").hidden = false; $("count").textContent = "—";
+    }
+  } finally { $("runBtn").disabled = false; $("cancelRun").hidden = true; S.runCtl = null; }
+}
+$("runBtn").onclick = run;
+$("cancelRun").onclick = () => S.runCtl?.abort();
+$("sql").addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); run(); }
+  if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); insertAtCursor("  "); }
+});
+
+function visibleRows() {
+  const r = S.result; if (!r) return [];
+  const f = $("filter").value.trim().toLowerCase();
+  let rows = r.rows.map((x, i) => [i, x]);
+  if (f) rows = rows.filter(([, x]) => x.some((v) => v != null && v.toLowerCase().includes(f)));
+  if (S.sortCol >= 0) {
+    const c = S.sortCol, n = r.num[c], d = S.sortDir;
+    rows.sort((a, b) => { const x = a[1][c], y = b[1][c]; if (x == null) return 1; if (y == null) return -1; return (n ? x - y : x.localeCompare(y)) * d; });
+  }
+  return rows;
+}
+function renderGrid() {
+  const r = S.result;
+  $("copyTsv").disabled = $("dlCsv").disabled = !r || !r.rows.length;
+  if (!r) { $("grid").innerHTML = '<div class="empty">Run a query to see rows here.</div>'; return; }
+  const rows = visibleRows();
+  const f = $("filter").value.trim();
+  $("count").innerHTML = `${esc(r.row_count.toLocaleString())}<small>rows${f ? " · " + esc(rows.length.toLocaleString()) + " match" : ""} · ${esc((r.elapsed_ms / 1000).toFixed(1))}s</small>`;
+  $("trunc").textContent = r.truncated ? `Stopped at the ${r.max_rows.toLocaleString()}-row cap. Raise it or narrow the query.` : "";
+  if (!r.columns.length) { $("grid").innerHTML = '<div class="empty">The query ran and returned no rows.</div>'; return; }
+  const head = `<tr><th class="rn">#</th>${r.columns.map((c, i) => `<th data-c="${i}" class="${r.num[i] ? "n" : ""}">${esc(c)}${S.sortCol === i ? (S.sortDir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr>`;
+  const body = rows.slice(0, S.shown).map(([i, x]) => `<tr><td class="rn">${i + 1}</td>${x.map((v, j) => v == null ? '<td class="nul"></td>' : `<td class="${r.num[j] ? "n" : ""}" title="${esc(v.length > 40 ? v.slice(0, 600) : "")}">${esc(fmt(v))}</td>`).join("")}</tr>`).join("");
+  $("grid").innerHTML = `<table><thead>${head}</thead><tbody>${body}</tbody></table>` + (rows.length > S.shown ? `<button class="more" id="moreBtn">Show ${Math.min(500, rows.length - S.shown)} more of ${rows.length - S.shown}</button>` : "");
+}
+$("grid").addEventListener("click", (e) => {
+  if (e.target.id === "moreBtn") { S.shown += 500; return renderGrid(); }
+  const th = e.target.closest("th[data-c]"); if (!th) return;
+  const c = +th.dataset.c; if (S.sortCol === c) S.sortDir = -S.sortDir; else { S.sortCol = c; S.sortDir = 1; }
+  renderGrid();
+});
+$("filter").addEventListener("input", () => { S.shown = 500; renderGrid(); });
+function delimited(sep) {
+  const r = S.result; const rows = visibleRows().map((x) => x[1]);
+  const cell = (v) => v == null ? "" : sep === "\t" ? String(v).replace(/[\t\r\n]+/g, " ") : /[",\r\n]/.test(v) ? '"' + String(v).replace(/"/g, '""') + '"' : v;
+  return [r.columns, ...rows].map((x) => x.map(cell).join(sep)).join("\r\n");
+}
+$("copyTsv").onclick = () => copy(delimited("\t"), $("copyTsv"));
+$("dlCsv").onclick = async () => {
+  const name = (S.title || "fusion-query").replace(/[^\w -]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "fusion-query";
+  try { await S.downloads.save({ filename: name + ".csv", data: new Blob(["﻿" + delimited(",")], { type: "text/csv" }) }); }
+  catch { $("dlCsv").textContent = "Download declined"; setTimeout(() => ($("dlCsv").textContent = "Download CSV"), 1600); }
+};
+
+/* ---------- Claude writes the SQL ---------- */
+const RULES = `You write Oracle SQL for Oracle Fusion Cloud, executed by BI Publisher (data source ApplicationDB_FSCM) through a dynamic-SQL report. You follow the conventions below.
+
+Hard rules
+- Output exactly ONE read-only SELECT (a WITH clause is fine). No trailing semicolon. No DML, no PL/SQL.
+- No bind variables (:P_X) and no lexicals (&X): put the literal values the user gave straight into the SQL. If a value is missing (a business unit name, an org code), leave a clearly marked literal like 'YOUR_BU_NAME' and say so in the notes.
+- Alias every selected column in UPPER_SNAKE_CASE (the alias becomes the XML tag; unaliased expressions break).
+- Never invent a column. Check each table with describe_table first. If a table is not in the bundled reference, use check_columns (live data dictionary) before using it. If neither confirms it, say so in the notes instead of guessing.
+- Select a useful 5-15 columns with human-readable names (supplier name, BU name, item number) next to IDs, never SELECT * on a wide table. Add a sensible ORDER BY.
+- Multi-org tables end in _ALL: filter or show the BU (PRC_BU_ID, REQ_BU_ID, ORG_ID, BU_ID ...). _B/_TL pairs: join the _TL with LANGUAGE = USERENV('LANG'). Date-effective _F tables: TRUNC(SYSDATE) BETWEEN EFFECTIVE_START_DATE AND EFFECTIVE_END_DATE. FND_LOOKUP_VALUES has one row per language: filter LANGUAGE, VIEW_APPLICATION_ID and SET_ID as needed, or use FND_LOOKUPS.
+- Prefer sanctioned views where you know them; when unsure whether a view exists, check_columns tells you.
+- Big transactional tables: add a date filter when the request implies recency. The runner caps rows by itself, so don't add ROWNUM.
+- If test_sql is available, run your final draft once. If it fails, fix and retry, at most 3 test runs in total. Mention in the notes if you could not test.
+
+Answer format, nothing before it:
+TITLE: <3-7 word title>
+\`\`\`sql
+<the query, readably formatted, with a short header comment naming the purpose and any placeholder you left>
+\`\`\`
+NOTES:
+- <assumptions, placeholders to fill, joins worth verifying in this tenant; 2-5 bullets>`;
+
+function tools() {
+  const t = [
+    { name: "search_tables", description: "Search the bundled Oracle Fusion table reference by keywords (table name, module, column, description). Returns up to 12 tables.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+      execute: ({ query }) => { step(`Searched tables: ${query}`); return searchTables(query || "", 12).map(({ t }) => ({ table: t.n, module: t.m, about: t.d.slice(0, 200) })); } },
+    { name: "describe_table", description: "Columns (name, type, comment), primary key and caveats for one table from the bundled reference.", inputSchema: { type: "object", properties: { table: { type: "string" } }, required: ["table"] },
+      execute: ({ table }) => { const n = String(table || "").toUpperCase().trim(); step(`Read ${n}`); const x = S.byName.get(n); if (!x) return { found: false, hint: "Not in the bundled reference. Use check_columns to read the live data dictionary." }; return { table: x.n, module: x.m, description: x.d, primary_key: x.pk, caveats: x.note || undefined, columns: x.c.map(([c, ty, cm]) => cm ? `${c} ${ty} — ${cm}` : `${c} ${ty}`) }; } },
+  ];
+  if (S.mcp && S.bridge !== "bad") {
+    t.push({ name: "check_columns", description: "Read a table or view's columns from the live Fusion data dictionary (ALL_TAB_COLUMNS). Use for anything not in the bundled reference.", inputSchema: { type: "object", properties: { table: { type: "string" } }, required: ["table"] },
+      execute: async ({ table }) => { const n = String(table || "").toUpperCase().replace(/[^A-Z0-9_$#]/g, ""); step(`Checked ${n} in the live dictionary`); const r = await callBridge("run_sql", { sql: `SELECT column_name, data_type, data_length FROM all_tab_columns WHERE table_name = '${n}' ORDER BY column_id`, max_rows: 600 }); return r.rows.length ? { table: n, columns: r.rows.map((x) => x[0] + " " + x[1]) } : { table: n, found: false }; } });
+    t.push({ name: "test_sql", description: "Test-run a query in Fusion and get its columns and first 5 rows, or the ORA- error.", inputSchema: { type: "object", properties: { sql: { type: "string" } }, required: ["sql"] },
+      execute: async ({ sql }) => { step("Test-ran the query in Fusion"); try { const r = await callBridge("run_sql", { sql, max_rows: 5 }); step(`Test returned ${r.row_count} row${r.row_count === 1 ? "" : "s"}`); return { ok: true, columns: r.columns, first_rows: r.rows }; } catch (e) { const m = errText(e).msg; step("Test failed: " + m.slice(0, 90)); return { ok: false, error: m }; } } });
+  }
+  return t;
+}
+function step(t) { const li = document.createElement("li"); li.textContent = t; $("steps").appendChild(li); }
+function parseAnswer(text) {
+  const sql = (text.match(/```sql\s*([\s\S]*?)```/i) || [])[1]?.trim() || "";
+  const title = (text.match(/TITLE:\s*(.+)/) || [])[1]?.trim() || "";
+  const notesBlock = (text.split(/NOTES:/i)[1] || "").trim();
+  const notes = notesBlock.split(/\n/).map((l) => l.replace(/^\s*[-*•]\s*/, "").trim()).filter(Boolean);
+  return { sql, title, notes };
+}
+async function generate(request) {
+  if (!S.sample) return;
+  const current = $("sql").value.trim();
+  let prompt = RULES + "\n\nTable reference notes (join paths and conventions):\n" + (S.catalog?.guide || "") + "\n\n";
+  if (current) prompt += `Current SQL in the editor (change it if the request refers to it, otherwise write a new query):\n\`\`\`sql\n${current}\n\`\`\`\n\n`;
+  if (S.lastErr && /fix/i.test(request)) prompt += `It failed with: ${S.lastErr}\n\n`;
+  prompt += `Request: ${request}`;
+  $("out").hidden = false; $("steps").innerHTML = ""; $("answer").innerHTML = ""; $("stream").textContent = "Thinking…";
+  $("genBtn").disabled = true; $("stopGen").hidden = false; $("genHint").textContent = "Claude is writing the SQL";
+  S.genCtl = new AbortController();
+  try {
+    const res = await S.sample(prompt, { tools: tools(), signal: S.genCtl.signal, modelTier: "default", cache: false, onText: ({ text }) => { $("stream").textContent = text; } });
+    const a = parseAnswer(res.text);
+    $("stream").textContent = "";
+    if (!a.sql) { $("stream").textContent = res.text; return; }
+    $("sql").value = a.sql; store.set("sql", a.sql); setTitle(a.title); $("err").hidden = true;
+    $("answer").innerHTML = (a.title ? `<h3>${esc(a.title)}</h3>` : "") + (a.notes.length ? `<ul>${a.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : "");
+  } catch (e) {
+    const m = { not_granted: "Claude isn't available on this page.", rate_limited: "Too many requests just now. Wait a minute and try again.", aborted: "Stopped." }[e?.code] || (e?.name === "AbortError" ? "Stopped." : "Claude couldn't finish: " + (e?.message || e));
+    $("stream").textContent = m;
+  } finally { $("genBtn").disabled = false; $("stopGen").hidden = true; $("genHint").textContent = ""; S.genCtl = null; }
+}
+$("genBtn").onclick = () => { const q = $("q").value.trim(); if (!q) return $("q").focus(); generate(q); };
+$("stopGen").onclick = () => S.genCtl?.abort();
+$("q").addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); $("genBtn").click(); } });
+$("fixBtn").onclick = () => generate("Fix the current SQL so it runs. Error: " + (S.lastErr || ""));
+
+/* ---------- capabilities ---------- */
+const use = (n) => (window.claude?.use ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
+$("askCard").classList.add("waiting");
+use("sample").then((s) => {
+  S.sample = s;
+  if (!s) { $("genBtn").disabled = true; $("genHint").textContent = "Claude isn't available in this view. You can still write and run SQL."; }
+});
+use("downloads").then((d) => { S.downloads = d; $("dlCsv").hidden = !d; });
+use("mcp").then(async (m) => {
+  S.mcp = m;
+  if (!m) return setBridge("bad", "Bridge unavailable", "Running queries needs this page open in the Claude desktop app, with the Oracle Fusion SQL Query Tool extension installed.");
+  try {
+    const l = await m.listTools();
+    const hit = SERVERS.map((n) => l.servers.find((s) => s.server === n && s.tools.length)).find(Boolean);
+    if (hit) SERVER = hit.server;
+    const found = !!hit;
+    if (found) { setBridge("ready", "Bridge found"); loadConfig(); }
+    else setBridge("bad", "Bridge not detected", "The Oracle Fusion SQL Query Tool extension didn't show up. Install or turn it on in the Claude desktop app, then reload.");
+  } catch (e) { if (!bridgeFailure(e)) setBridge("bad", "Bridge unavailable", e.message || ""); }
+});
+setTimeout(() => { if (S.bridge === "unknown" && !S.mcp) setBridge("bad", "Bridge unavailable", "Running queries needs this page open in the Claude desktop app."); }, 12000);
+}
+</script>
+</body>
+</html>
