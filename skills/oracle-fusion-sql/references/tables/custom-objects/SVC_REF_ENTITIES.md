@@ -1,0 +1,39 @@
+# SVC_REF_ENTITIES
+
+**Module:** Fusion Service (custom objects / Application Composer extensibility)
+**Object type:** TABLE
+**Schema:** FUSION
+**Object owner:** SVC (per Oracle's module-prefix naming convention; not confirmed against a live column-level doc page — see gap note below)
+**Source:** could not be located at a stable, fetchable docs.oracle.com page in this pass. Two candidate page IDs turned up repeatedly in search results — `https://docs.oracle.com/en/cloud/saas/sales/oedms/svcrefentities-21669.html` and `https://docs.oracle.com/en/cloud/saas/sales/oedms/svcrefentities-21399.html` (both under the "Tables and Views for Sales, Fusion Service, and Field Service" / `oedms` book) — but both consistently returned HTTP 404 on direct fetch across multiple attempts and retries. Hopping to the page via the "Previous"/"Next" navigation links from neighboring tables in the same book (e.g. `SVC_NOTIFY_PROPERTIES`, `SVC_QUEUE_RESOURCES`) also failed to surface a working link to this specific page. An Oracle Forums thread ("Extracting data from Oracle sales cloud custom objects") confirms `SVC_REF_ENTITIES` is a real table name, grouped alongside `MKT_REF_ENTITIES`, `MOT_REF_ENTITIES`, and `ZCA_REF_ENTITIES` as the generic custom-object backing tables for different CX pillars, but the thread gives no column-level detail.
+
+## Description
+`SVC_REF_ENTITIES` is believed to be the generic, extensible "reference entity" table that backs custom objects created through Application Composer for the Fusion Service (CRM/Service) pillar — structurally the Service-pillar sibling of `ZCA_REF_ENTITIES` (the Sales/common-CX equivalent, which does have a confirmed, documented page at `https://docs.oracle.com/en/cloud/saas/sales/oedms/zcarefentities-17940.html`). Tables in this `*_REF_ENTITIES` family (`MKT_REF_ENTITIES`, `MOT_REF_ENTITIES`, `SVC_REF_ENTITIES`, `ZCA_REF_ENTITIES`) share the same generic, EAV-style shape: a system-generated `ID`, a human-readable `RECORD_NAME`/`RECORD_NUMBER`, a Descriptive-Flexfield-style `ATTRIBUTE_CATEGORY` column used to distinguish which custom object's rows are stored in a given slice of the table, standard "who" columns, `OBJECT_VERSION_NUMBER` for optimistic locking, and a large block of generically named, pre-allocated "runtime extensibility" columns (`EXTN_ATTRIBUTE_CHARnnn`, `EXTN_ATTRIBUTE_NUMBERnnn`, `EXTN_ATTRIBUTE_TIMESTAMPnnn`, `EXTN_ATTRIBUTE_CLOBnnn`) into which Application Composer maps each custom object's user-defined fields at runtime.
+
+In report SQL these tables are usually queried through specific `EXTN_ATTRIBUTE_CHARnnn` columns aliased to business names, filtered by an `ATTRIBUTE_CATEGORY`-style predicate to select the rows of one custom object.
+
+**Gap note — read before treating this as ground truth:** unlike the other files in this reference, the column list below is not sourced from Oracle's own column-level documentation for `SVC_REF_ENTITIES` specifically — Oracle's page for this exact table could not be reached in this pass (see Source above). The columns below are inferred from the confirmed, live-fetched `ZCA_REF_ENTITIES` page (a documented sibling table in the same `*_REF_ENTITIES` family and the same `oedms` book) and from the generic `EXTN_ATTRIBUTE_CHARnnn` shape common to this family of tables. Actual presence, exact column names, lengths, precisions, and the specific `EXTN_ATTRIBUTE_*` numbering range for `SVC_REF_ENTITIES` have NOT been confirmed. Verify the real column list against a live Fusion instance (e.g. via the BI Publisher online query builder, SQL Developer against a sandbox, or a fresh attempt at Oracle's `oedms` table reference once its page for this table is reachable) before relying on it for production SQL.
+
+## Primary Key
+| Name | Columns |
+| --- | --- |
+| (inferred, unconfirmed) | ID |
+
+## Columns
+| Name | Datatype | Length | Precision | Not-null | Comments |
+| --- | --- | --- | --- | --- | --- |
+| ID | NUMBER |  | 18 | Yes | Inferred from the `ZCA_REF_ENTITIES` sibling table's `ID` primary-key column: system-generated unique identifier of the custom-object record. Not confirmed for `SVC_REF_ENTITIES`. |
+| RECORD_NAME | VARCHAR2 | 80 |  |  | Inferred from `ZCA_REF_ENTITIES`: display name of the custom-object record. Not confirmed for `SVC_REF_ENTITIES`. |
+| RECORD_NUMBER | VARCHAR2 | 64 |  | Yes | Inferred from `ZCA_REF_ENTITIES`: system-generated record number for the custom-object record. Not confirmed for `SVC_REF_ENTITIES`. |
+| ATTRIBUTE_CATEGORY | VARCHAR2 | 30 |  | Yes | Descriptive Flexfield: structure definition of the user descriptive flexfield; in this table family it is commonly used to identify which custom object a row belongs to. Not confirmed for `SVC_REF_ENTITIES`. |
+| EXTN_ATTRIBUTE_CHAR001 ... EXTN_ATTRIBUTE_CHARnnn | VARCHAR2 | 1500 |  |  | Runtime Extensibility: generic column reserved for a custom extension (Application Composer custom-field) attribute. The sibling `ZCA_REF_ENTITIES` table documents this range up to `EXTN_ATTRIBUTE_CHAR154`, but the exact upper bound for `SVC_REF_ENTITIES` is not confirmed. |
+| EXTN_ATTRIBUTE_NUMBER001 ... EXTN_ATTRIBUTE_NUMBERnnn | NUMBER |  |  |  | Runtime Extensibility: generic numeric column reserved for a custom extension attribute. Range not confirmed for `SVC_REF_ENTITIES`; the sibling `ZCA_REF_ENTITIES` table documents this range up to `EXTN_ATTRIBUTE_NUMBER088`. |
+| EXTN_ATTRIBUTE_TIMESTAMP001 ... EXTN_ATTRIBUTE_TIMESTAMPnnn | TIMESTAMP |  |  |  | Runtime Extensibility: generic timestamp column reserved for a custom extension attribute. Range not confirmed for `SVC_REF_ENTITIES`; the sibling `ZCA_REF_ENTITIES` table documents this range up to `EXTN_ATTRIBUTE_TIMESTAMP034`. |
+| EXTN_ATTRIBUTE_CLOB001 ... EXTN_ATTRIBUTE_CLOBnnn | CLOB |  |  |  | Runtime Extensibility: generic large-text column reserved for a custom extension attribute. Range not confirmed for `SVC_REF_ENTITIES`; the sibling `ZCA_REF_ENTITIES` table documents this range up to `EXTN_ATTRIBUTE_CLOB010`. |
+| OBJECT_VERSION_NUMBER | NUMBER |  | 9 | Yes | Used to implement optimistic locking. This number is incremented every time that the row is updated. The number is compared at the start and end of a transaction to detect whether another session has updated the row since it was queried. Inferred from `ZCA_REF_ENTITIES`; not confirmed for `SVC_REF_ENTITIES`. |
+| CREATED_BY | VARCHAR2 | 64 |  | Yes | Who column: indicates the user who created the row. Inferred from `ZCA_REF_ENTITIES`; not confirmed for `SVC_REF_ENTITIES`. |
+| CREATION_DATE | TIMESTAMP |  |  | Yes | Who column: indicates the date and time of the creation of the row. Inferred from `ZCA_REF_ENTITIES`; not confirmed for `SVC_REF_ENTITIES`. |
+| LAST_UPDATED_BY | VARCHAR2 | 64 |  | Yes | Who column: indicates the user who last updated the row. Inferred from `ZCA_REF_ENTITIES`; not confirmed for `SVC_REF_ENTITIES`. |
+| LAST_UPDATE_DATE | TIMESTAMP |  |  | Yes | Who column: indicates the date and time of the last update of the row. Inferred from `ZCA_REF_ENTITIES`; not confirmed for `SVC_REF_ENTITIES`. |
+| LAST_UPDATE_LOGIN | VARCHAR2 | 32 |  |  | Who column: indicates the session login associated to the user who last updated the row. Inferred from `ZCA_REF_ENTITIES`; not confirmed for `SVC_REF_ENTITIES`. |
+
+This column list is a documented gap, not a verified schema (see the gap note above). Every row's datatype/length is carried over from the confirmed `ZCA_REF_ENTITIES` sibling table or from generic Oracle extensibility-column conventions, not from a directly fetched `SVC_REF_ENTITIES` doc page. Before writing production BIP SQL against this table, confirm the real column names and `EXTN_ATTRIBUTE_*` ranges against a live Fusion instance, or retry Oracle's `oedms` table reference (`https://docs.oracle.com/en/cloud/saas/sales/oedms/`) for a working `SVC_REF_ENTITIES` page.
