@@ -5,7 +5,7 @@
   "version": "1.2.0",
   "description": "Read-only SQL access to Oracle Fusion Cloud through a BI Publisher dynamic SQL report. Connections are set up with the fusion-sql CLI or the Fusion query tool's Connection panel.",
   "author": {
-    "name": "Oracle Fusion SQL Query Tool"
+    "name": "Yasser Itani"
   },
   "server": {
     "type": "node",
@@ -52,5 +52,10 @@
     "runtimes": {
       "node": ">=18.0.0"
     }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yitani-ace/oracle-fusion-sql"
   }
 }
