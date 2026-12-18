@@ -1,0 +1,56 @@
+{
+  "manifest_version": "0.3",
+  "name": "oracle-fusion",
+  "display_name": "Oracle Fusion SQL Query Tool",
+  "version": "1.2.0",
+  "description": "Read-only SQL access to Oracle Fusion Cloud through a BI Publisher dynamic SQL report. Connections are set up with the fusion-sql CLI or the Fusion query tool's Connection panel.",
+  "author": {
+    "name": "Oracle Fusion SQL Query Tool"
+  },
+  "server": {
+    "type": "node",
+    "entry_point": "server/mcp-server.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": [
+        "${__dirname}/server/mcp-server.mjs"
+      ]
+    }
+  },
+  "tools": [
+    {
+      "name": "run_sql",
+      "description": "Run one read-only SELECT against Oracle Fusion and return rows"
+    },
+    {
+      "name": "test_connection",
+      "description": "Check the active Fusion connection"
+    },
+    {
+      "name": "get_config",
+      "description": "List saved Fusion connection profiles (no passwords)"
+    },
+    {
+      "name": "save_profile",
+      "description": "Create or update a Fusion connection profile"
+    },
+    {
+      "name": "use_profile",
+      "description": "Switch the active Fusion connection"
+    },
+    {
+      "name": "delete_profile",
+      "description": "Delete a Fusion connection profile and its password"
+    }
+  ],
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "node": ">=18.0.0"
+    }
+  }
+}
