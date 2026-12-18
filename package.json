@@ -1,0 +1,26 @@
+{
+  "name": "oracle-fusion-sql",
+  "version": "1.2.0",
+  "description": "Agent skill, CLI and MCP server for read-only SQL against Oracle Fusion Cloud through BI Publisher",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "fusion-sql": "skills/oracle-fusion-sql/scripts/fusion-sql.mjs",
+    "fusion-sql-mcp": "skills/oracle-fusion-sql/scripts/mcp-server.mjs"
+  },
+  "scripts": {
+    "test": "node tools/build-catalog.mjs --check && node --test test/fusion.test.mjs",
+    "build:catalog": "node tools/build-catalog.mjs",
+    "build:mcpb": "node tools/build-mcpb.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "oracle-fusion",
+    "bi-publisher",
+    "sql",
+    "agent-skills",
+    "mcp"
+  ]
+}
