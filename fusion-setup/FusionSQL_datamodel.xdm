@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  FusionSQL: a BI Publisher data model that runs one SELECT passed in as base64.
+
+  Reference only: create the data model in the Fusion UI with the steps in README.md,
+  using the PL/SQL block and the settings below.
+
+  Security: anyone who can run a report on this data model can run any SELECT the
+  ApplicationDB_FSCM connection can see, without Fusion's data security. Keep it in a
+  restricted catalog folder.
+-->
+<dataModel xmlns="http://xmlns.oracle.com/oxp/xmlp" version="2.1" defaultDataSourceRef="ApplicationDB_FSCM">
+   <dataProperties>
+      <!-- Empty tags for nulls keep every column present in every row -->
+      <property name="include_null_Element" value="true"/>
+      <property name="include_parameters" value="false"/>
+      <property name="xml_tag_case" value="upper"/>
+   </dataProperties>
+   <dataSets>
+      <!-- Type of SQL: Procedure Call. BI Publisher reads the rows from the xdo_cursor REF CURSOR. -->
+      <dataSet name="FUSION_SQL" type="simple">
+         <sql dataSourceRef="ApplicationDB_FSCM" sp="true">
+            <![CDATA[DECLARE
+    l_sql VARCHAR2(32767);
+BEGIN
+    -- The SQL arrives base64-encoded so quotes and line breaks survive the web service call
+    l_sql := UTL_RAW.CAST_TO_VARCHAR2(UTL_ENCODE.BASE64_DECODE(UTL_RAW.CAST_TO_RAW(:query)));
+    OPEN :xdo_cursor FOR l_sql;
+END;]]>
+         </sql>
+      </dataSet>
+   </dataSets>
+   <output rootName="DATA_DS" uniqueRowName="false">
+      <nodeList name="FUSION_SQL"/>
+   </output>
+   <parameters>
+      <parameter name="query" dataType="xsd:string">
+         <input label="SQL (base64)"/>
+      </parameter>
+      <parameter name="xdo_cursor" dataType="xsd:string">
+         <input label="Cursor"/>
+      </parameter>
+   </parameters>
+</dataModel>
